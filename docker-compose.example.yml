@@ -1,0 +1,37 @@
+# Exemplo completo de execução. Copie para docker-compose.yml e ajuste.
+#
+#   export BRIDGE_TOKEN="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+#   docker compose up -d --build
+#
+# O token vem do ambiente (ou de um .env ao lado, fora do Git); nunca escreva o valor aqui.
+services:
+  icloud-bridge:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: skykeep-bridge:local
+    environment:
+      BRIDGE_TOKEN: ${BRIDGE_TOKEN:?defina BRIDGE_TOKEN (64 caracteres aleatórios)}
+      SKYKEEP_TZ: America/Sao_Paulo
+      # SKYKEEP_SYNC_INTERVAL: "900"
+      # SKYKEEP_THUMB_CACHE_MB: "512"
+    volumes:
+      - icloud-state:/state
+    # Só esta máquina alcança a porta. Se o cliente roda em outro container, ponha os dois na
+    # mesma rede do compose e tire `ports`; nunca publique a porta na internet.
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+    # Junto do Philotes (outro compose): ligue o bridge à rede dele, tire `ports` e use, no
+    # Philotes, o endereço http://icloud-bridge:8080. O nome da rede é o do projeto do Philotes
+    # seguido de `_default` (veja com `docker network ls`).
+    # Descomente a linha abaixo E o bloco `networks:` do fim do arquivo, os dois juntos.
+    # networks: [default, philotes]
+
+volumes:
+  icloud-state:
+
+# networks:
+#   philotes:
+#     external: true
+#     name: ${PHILOTES_NETWORK:-philotes_default}

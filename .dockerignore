@@ -1,0 +1,6 @@
+# Só o que a compilação usa (docker/Dockerfile): nada de estado, cache, target nem .env.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!src

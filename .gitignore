@@ -1,0 +1,5 @@
+# Estado do serviço (sessão da Apple, cópia local dos dados): nunca no Git.
+state/
+target/
+*.log
+.env*

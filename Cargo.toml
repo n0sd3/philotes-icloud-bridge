@@ -1,0 +1,42 @@
+[package]
+name = "skykeep-bridge"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-only"
+description = "HTTP service that gives one self-hosted client access to a single person's iCloud data (Notes, Reminders, Photos, Drive) through the unmodified quince-* engine crates of Skykeep."
+repository = "https://github.com/n0sd3/philotes-icloud-bridge"
+publish = false
+
+# As crates do Skykeep entram SEM ALTERAÇÃO, presas num commit conhecido do upstream
+# (https://github.com/YashwanthKamireddi/Skykeep, GPL-3.0-only). Trocar o `rev` é a única
+# forma de atualizar o motor.
+[dependencies]
+quince-auth = { git = "https://github.com/YashwanthKamireddi/Skykeep", rev = "90b79ee0c1d90aeb59ef334f0de900a71f6d0c84" }
+quince-core = { git = "https://github.com/YashwanthKamireddi/Skykeep", rev = "90b79ee0c1d90aeb59ef334f0de900a71f6d0c84" }
+quince-icloud = { git = "https://github.com/YashwanthKamireddi/Skykeep", rev = "90b79ee0c1d90aeb59ef334f0de900a71f6d0c84" }
+quince-sync = { git = "https://github.com/YashwanthKamireddi/Skykeep", rev = "90b79ee0c1d90aeb59ef334f0de900a71f6d0c84" }
+anyhow = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "sync", "fs", "io-util"] }
+# B1: servidor HTTP interno (MIT) e corpo JSON.
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+rpassword = "7"
+libc = "0.2"
+# B4: GET das imagens em fluxo (a crate só baixa inteiro). Já está na árvore (0.12, via quince-auth);
+# só liga a feature `stream`, que não traz crate novo.
+# B4: já na árvore (via quince-*), sem crate novo: nome do arquivo do cache (SHA-256) e o
+# `map_err`/`scan` do fluxo do original.
+sha2 = "0.10"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+
+[dev-dependencies]
+# Só para os testes provarem o fuso POSIX sem tzdata; já está na árvore (via quince-core).
+jiff = "0.2"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.release]
+opt-level = 2
+strip = "symbols"
