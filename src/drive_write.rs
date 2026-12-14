@@ -751,15 +751,17 @@ pub(crate) async fn stage(
     head: usize,
 ) -> Result<(Staged, PathBuf, u64, Vec<u8>), ApiError> {
     use futures_util::StreamExt;
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
     use tokio::io::AsyncWriteExt;
     static SEQ: AtomicU64 = AtomicU64::new(0);
     let root = state_dir.join(STAGE_DIR);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&root)
-        .map_err(stage_failed)?;
+    let mut root_builder = std::fs::DirBuilder::new();
+    root_builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        root_builder.mode(0o700);
+    }
+    root_builder.create(&root).map_err(stage_failed)?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
@@ -769,18 +771,24 @@ pub(crate) async fn stage(
         std::process::id(),
         SEQ.fetch_add(1, Ordering::SeqCst)
     ));
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&dir)
-        .map_err(stage_failed)?;
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut dir_builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        dir_builder.mode(0o700);
+    }
+    dir_builder.create(&dir).map_err(stage_failed)?;
     let guard = Staged(dir.clone());
     let path = dir.join(name);
-    let file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path)
-        .map_err(stage_failed)?;
+    let mut file_opts = std::fs::OpenOptions::new();
+    file_opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        file_opts.mode(0o600);
+    }
+    let file = file_opts.open(&path).map_err(stage_failed)?;
     let mut file = tokio::fs::File::from_std(file);
     let mut total: u64 = 0;
     let mut first: Vec<u8> = Vec::with_capacity(head);

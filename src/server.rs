@@ -287,16 +287,17 @@ fn is_company_id(v: &str) -> bool {
 /// Grava com modo 0600 de fato (não depende da umask do processo) e troca o arquivo inteiro.
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
     // Um .tmp deixado antes (com outro modo) não vale: `mode` só age na criação.
     let _ = std::fs::remove_file(&tmp);
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     drop(f);
@@ -747,7 +748,8 @@ pub async fn serve(dir: &Path) -> anyhow::Result<()> {
     tokio::spawn(crate::sync::scheduler(engine.clone(), book.clone()));
     tokio::spawn(expirer(engine.clone()));
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    eprintln!("skykeep-bridge ouvindo em {addr}");
+    // O endereço de fato (com porta 0 o sistema escolhe a porta); o formato da linha é lido por quem inicia o serviço.
+    eprintln!("skykeep-bridge ouvindo em {}", listener.local_addr()?);
     axum::serve(listener, router(engine, book, token)).await?;
     Ok(())
 }

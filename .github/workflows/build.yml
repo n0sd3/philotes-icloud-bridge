@@ -1,0 +1,80 @@
+# Fontes lidas em 2026-12-14 (nada disto veio de memória):
+#  - rótulos dos runners (ubuntu-24.04, windows-latest, macos-latest = arm64, macos-15-intel = Intel):
+#    https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+#  - actions/checkout@v7:           https://github.com/actions/checkout (README)
+#  - actions/upload-artifact@v7:    https://github.com/actions/upload-artifact (README)
+#  - actions/download-artifact@v8:  https://github.com/actions/download-artifact (README; merge-multiple existe)
+# Sem cache de compilação de propósito (ação de terceiros): o primeiro build é lento, mas não há o que auditar.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04,   name: linux-x64,   rustflags: '' }
+          # CRT estática: o usuário não precisa do runtime do VC++ (como o motor faz).
+          - { os: windows-latest, name: windows-x64, rustflags: '-C target-feature=+crt-static' }
+          - { os: macos-latest,   name: macos-arm64, rustflags: '' }
+          - { os: macos-15-intel, name: macos-x64,   rustflags: '' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      # O contexto `runner` não existe no `env` do job; por isso a flag vem da matriz.
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pacotes do sistema (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+      - name: Rust do rust-toolchain.toml
+        shell: bash
+        run: |
+          channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)"
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal
+          cargo --version
+      - name: Testes
+        run: cargo test --release --locked
+      - name: Build
+        run: cargo build --release --locked
+      - name: Empacotar e somar o SHA-256
+        shell: bash
+        run: |
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          mkdir dist
+          cp "target/release/skykeep-bridge$ext" "dist/skykeep-bridge-${{ matrix.name }}$ext"
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum *; else shasum -a 256 *; fi > "skykeep-bridge-${{ matrix.name }}.sha256"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bridge-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Criar a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

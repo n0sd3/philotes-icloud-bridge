@@ -14,7 +14,6 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -167,17 +166,23 @@ impl ThumbCache {
                 if std::fs::create_dir_all(root).is_err() {
                     return false;
                 }
-                let _ = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700));
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700));
+                }
             }
         }
         // Passo 2, sem mutex: o arquivo temporário (nome único; o contador não zera no logout).
         let tmp = root.join(format!("{TMP_PREFIX}{}", self.seq.fetch_add(1, Ordering::Relaxed)));
-        let wrote = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&tmp)
-            .and_then(|mut f| f.write_all(bytes));
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let wrote = opts.open(&tmp).and_then(|mut f| f.write_all(bytes));
         if wrote.is_err() {
             let _ = std::fs::remove_file(&tmp);
             return false;
@@ -255,9 +260,13 @@ mod tests {
         assert!(c.put(&r, "d.s", &[4; 10], &yes));
         assert_eq!(files(&r), ["a.s", "c.s", "d.s"]);
         assert!(c.get(&r, "b.s").is_none());
-        assert_eq!(std::fs::metadata(&r).unwrap().permissions().mode() & 0o777, 0o700);
-        for f in files(&r) {
-            assert_eq!(std::fs::metadata(r.join(f)).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&r).unwrap().permissions().mode() & 0o777, 0o700);
+            for f in files(&r) {
+                assert_eq!(std::fs::metadata(r.join(f)).unwrap().permissions().mode() & 0o777, 0o600);
+            }
         }
         // Maior que o teto inteiro: nem entra, e nada sai por causa dele.
         assert!(!c.put(&r, "big.s", &[9; 31], &yes));

@@ -23,7 +23,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time",
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 serde = { version = "1", features = ["derive"] }
 rpassword = "7"
-libc = "0.2"
 # B4: GET das imagens em fluxo (a crate só baixa inteiro). Já está na árvore (0.12, via quince-auth);
 # só liga a feature `stream`, que não traz crate novo.
 # B4: já na árvore (via quince-*), sem crate novo: nome do arquivo do cache (SHA-256) e o
@@ -31,6 +30,10 @@ libc = "0.2"
 sha2 = "0.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+
+# Só o umask (main.rs) usa; fora do Unix não existe.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 # Só para os testes provarem o fuso POSIX sem tzdata; já está na árvore (via quince-core).

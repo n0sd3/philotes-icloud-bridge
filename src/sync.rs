@@ -94,15 +94,17 @@ pub fn iso(secs: i64) -> String {
 pub fn open_library(state_dir: &Path, account: &str) -> Result<(LibraryLock, PathBuf)> {
     let libraries = state_dir.join("libraries");
     let lib_dir = libraries.join(account);
+    std::fs::create_dir_all(&libraries)?;
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::create_dir_all(&libraries)?;
         std::fs::set_permissions(&libraries, std::fs::Permissions::from_mode(0o700))?;
     }
     let mut library = Library::open(&lib_dir)?;
     if library.state(quince_sync::queue::ACCOUNT_KEY)?.is_none() {
         library.set_state(quince_sync::queue::ACCOUNT_KEY, account)?;
     }
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&lib_dir, std::fs::Permissions::from_mode(0o700))?;
@@ -831,12 +833,15 @@ mod tests {
 
     #[test]
     fn the_state_file_is_private_and_holds_no_running_flag_after_a_restart() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = temp_dir("statefile");
         let book = SyncBook::open(&dir, 900);
         book.begin(pass::NOTES);
         let path = dir.join("sync-state.json");
-        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
         let raw: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let raw0 = raw.as_array().unwrap().iter().find(|e| e["service"] == "notes").unwrap();
         assert_eq!(raw0["running"], true);

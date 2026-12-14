@@ -79,9 +79,11 @@ O binário e a crate se chamam `skykeep-bridge` porque o serviço é construído
 - Linux. Docker (recomendado) ou o Rust indicado em `rust-toolchain.toml` (1.98.1) com
   `libdbus-1-dev` e `pkg-config` (Debian/Ubuntu: `apt install libdbus-1-dev pkg-config`).
 - Rede durante a compilação: as dependências vêm do crates.io e as crates `quince-*` do GitHub.
-- **Só Linux por enquanto.** O código usa APIs Unix (umask do processo, permissões 0600/0700 ao
-  criar arquivos e pastas), então não compila no Windows. macOS é Unix, mas nunca foi testado;
-  no Linux o crate `keyring` do motor liga a `libdbus` no binário, por isso o pacote acima.
+- **Linux é a plataforma testada.** Compilações para Windows (x64) e macOS (arm64 e x64) são
+  tentadas pela CI (`.github/workflows/build.yml`), mas ainda não foram testadas em uso real. Em
+  ambos `BRIDGE_STATE` é obrigatório (o padrão `/state` só vale no Linux). Detalhes, riscos e um
+  roteiro para quem quiser testar: [docs/PORTING.md](docs/PORTING.md). No Linux o crate `keyring`
+  do motor liga a `libdbus` no binário, por isso o pacote acima.
 
 ## Compilar
 

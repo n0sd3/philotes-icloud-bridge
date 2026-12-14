@@ -1509,11 +1509,14 @@ mod tests {
         assert_eq!(r.fake.medium_hits.load(Ordering::SeqCst), 1);
         assert_eq!(cache_files(&r.dir).len(), 2);
         // Modos do cache: pasta 0700, arquivos 0600.
-        use std::os::unix::fs::PermissionsExt;
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&r.dir.join(CACHE_DIR)), 0o700);
-        for f in cache_files(&r.dir) {
-            assert_eq!(mode(&r.dir.join(CACHE_DIR).join(f)), 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&r.dir.join(CACHE_DIR)), 0o700);
+            for f in cache_files(&r.dir) {
+                assert_eq!(mode(&r.dir.join(CACHE_DIR).join(f)), 0o600);
+            }
         }
         // Tamanho inválido.
         let (st, v) = get(&r.app, "/photos/p1/thumb?size=xl").await;

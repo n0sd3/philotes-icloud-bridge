@@ -41,18 +41,34 @@ mod server;
 mod sync;
 
 fn state_dir() -> PathBuf {
-    PathBuf::from(std::env::var("BRIDGE_STATE").unwrap_or_else(|_| "/state".into()))
+    match std::env::var("BRIDGE_STATE") {
+        Ok(v) => PathBuf::from(v),
+        // O padrão /state é o do contêiner Linux; fora dele não existe pasta que sirva de padrão.
+        #[cfg(target_os = "linux")]
+        Err(_) => PathBuf::from("/state"),
+        #[cfg(not(target_os = "linux"))]
+        Err(_) => {
+            eprintln!("skykeep-bridge: a variável BRIDGE_STATE é obrigatória neste sistema (pasta do estado).");
+            std::process::exit(2);
+        }
+    }
 }
 
 /// Pasta e arquivos só do dono: o `Store::file` do crate grava com `std::fs::write`
 /// (permissão da umask), então a umask fecha antes de qualquer escrita.
+/// No Windows não há bits de modo: a proteção é a ACL da pasta onde o estado mora, então
+/// `BRIDGE_STATE` deve apontar para dentro do perfil do usuário (ex.: %LOCALAPPDATA%).
 fn lock_down(dir: &Path) -> Result<()> {
+    #[cfg(unix)]
     unsafe {
         libc::umask(0o077);
     }
     std::fs::create_dir_all(dir)?;
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    }
     Ok(())
 }
 
